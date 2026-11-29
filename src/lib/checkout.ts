@@ -110,7 +110,7 @@ export async function markOrderExpired(ref: string) {
 /** Cadangan webhook: tanya gateway saat halaman pesanan di-polling. */
 export async function reconcileOrder(o: Order): Promise<Order> {
     if (o.status !== 'PENDING' || o.payment_method === 'SALDO') return o;
-    const verdict = await gatewayVerdict(o.payment_data?.gateway_provider, o.invoice_no, o.ref_id);
+    const verdict = await gatewayVerdict(o.payment_data?.gateway_provider, o.invoice_no, o.ref_id, o.payment_data);
     if (verdict === 'paid') await settleOrderPayment(o.invoice_no);
     else if (verdict === 'expired') await markOrderExpired(o.invoice_no);
     else return o;

@@ -4,6 +4,7 @@ import { orderLicenseKey } from '@/lib/thanhub';
 import { verifyAdminAuth } from '@/lib/security';
 import { checkPaymentStatus } from '@/lib/wijayapay';
 import { checkAutogopayStatus } from '@/lib/autogopay';
+import { checkAutogopayPgStatus } from '@/lib/autogopaypg';
 import { sendOrderPaidEmail } from '@/lib/email';
 
 export const dynamic = 'force-dynamic';
@@ -43,9 +44,11 @@ export async function POST(req: Request) {
             for (const ord of pendingOrders) {
                 let isPaid = false;
                 let pgStatus: any = null;
-                if (ord.payment_data?.gateway_provider === 'autogopay') {
+                if (ord.payment_data?.gateway_provider === 'autogopay' || ord.payment_data?.gateway_provider === 'autogopay_pg') {
                     try {
-                        pgStatus = await checkAutogopayStatus(ord.invoice_no);
+                        pgStatus = ord.payment_data?.gateway_provider === 'autogopay_pg'
+                            ? await checkAutogopayPgStatus({ merchantRef: ord.invoice_no, txId: ord.payment_data?.gateway_tx_id })
+                            : await checkAutogopayStatus(ord.invoice_no);
                         if (pgStatus?.status === 'paid') {
                             isPaid = true;
                         } else if (pgStatus && (pgStatus.status === 'expired' || pgStatus.status === 'cancelled')) {
@@ -177,8 +180,10 @@ export async function POST(req: Request) {
             let isPaid = false;
             let pgStatus: any = null;
             try {
-                if (existing.payment_data?.gateway_provider === 'autogopay') {
-                    pgStatus = await checkAutogopayStatus(existing.invoice_no);
+                if (existing.payment_data?.gateway_provider === 'autogopay' || existing.payment_data?.gateway_provider === 'autogopay_pg') {
+                    pgStatus = existing.payment_data?.gateway_provider === 'autogopay_pg'
+                        ? await checkAutogopayPgStatus({ merchantRef: existing.invoice_no, txId: existing.payment_data?.gateway_tx_id })
+                        : await checkAutogopayStatus(existing.invoice_no);
                     if (pgStatus?.status === 'paid') {
                         isPaid = true;
                     } else if (pgStatus && (pgStatus.status === 'expired' || pgStatus.status === 'cancelled')) {
@@ -249,7 +254,7 @@ export async function POST(req: Request) {
                 return NextResponse.json({
                     success: true,
                     isPaid: false,
-                    message: `Pembayaran untuk invoice ${existing.invoice_no} BELUM TERDETEKSI di gateway ${existing.payment_data?.gateway_provider === 'autogopay' ? 'AutoGopay' : 'Wijayapay / Mutasi Bank'}.`,
+                    message: `Pembayaran untuk invoice ${existing.invoice_no} BELUM TERDETEKSI di gateway ${existing.payment_data?.gateway_provider === 'autogopay_pg' ? 'AutoGoPay PG' : existing.payment_data?.gateway_provider === 'autogopay' ? 'AutoGopay' : 'Wijayapay / Mutasi Bank'}.`,
                     data: existing,
                     pgStatus,
                 });

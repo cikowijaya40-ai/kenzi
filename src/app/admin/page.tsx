@@ -108,6 +108,9 @@ export default function AdminDashboardPage() {
     const [showKeyAutogopay, setShowKeyAutogopay] = useState(false);
     const [showSecretAutogopay, setShowSecretAutogopay] = useState(false);
     const [autogopayTest, setAutogopayTest] = useState<{ loading: boolean; ok?: boolean; message?: string }>({ loading: false });
+    const [showKeyAutogopayPg, setShowKeyAutogopayPg] = useState(false);
+    const [showSecretAutogopayPg, setShowSecretAutogopayPg] = useState(false);
+    const [autogopayPgTest, setAutogopayPgTest] = useState<{ loading: boolean; ok?: boolean; message?: string }>({ loading: false });
 
     // Modal Product State
     const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -328,7 +331,8 @@ export default function AdminDashboardPage() {
                     dbTable: 'site_settings',
                     details: [
                         { label: 'Nama Website', value: settings.site_name || '-' },
-                        { label: 'Payment Gateway', value: (settings.payment_gateway_provider || 'autogopay') === 'wijayapay' ? 'WijayaPay (Aktif)' : 'AutoGopay (Aktif)' },
+                        { label: 'Payment Gateway', value: settings.payment_gateway_provider === 'autogopay_pg' ? 'AutoGoPay PG (Aktif)' : (settings.payment_gateway_provider || 'autogopay') === 'wijayapay' ? 'WijayaPay (Aktif)' : 'AutoGopay (Aktif)' },
+                        { label: 'AutoGoPay PG Key', value: settings.autogopaypg_api_key ? `${settings.autogopaypg_api_key.substring(0, 10)}...` : 'Belum diatur' },
                         { label: 'AutoGopay Key', value: settings.autogopay_api_key ? `${settings.autogopay_api_key.substring(0, 10)}...` : 'Belum diatur' },
                         { label: 'WijayaPay Key', value: settings.wijayapay_api_key ? `${settings.wijayapay_api_key.substring(0, 14)}...` : 'Belum diatur' },
                         { label: 'Status Database', value: '✓ Tersimpan di Supabase Cloud' },
@@ -2368,6 +2372,16 @@ export default function AdminDashboardPage() {
                                     >
                                         AutoGopay (QRIS GoPay)
                                     </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSettings({ ...settings, payment_gateway_provider: 'autogopay_pg' })}
+                                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all border ${settings.payment_gateway_provider === 'autogopay_pg'
+                                                ? 'bg-blue-600 text-white border-blue-400 shadow-lg shadow-blue-600/30'
+                                                : 'bg-black/40 text-gray-400 border-blue-900/40 hover:text-white'
+                                            }`}
+                                    >
+                                        AutoGoPay PG (pg.autogopay.site)
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -2516,6 +2530,155 @@ export default function AdminDashboardPage() {
                                 <div className="text-[10px] text-gray-400 space-y-1">
                                     <p>• Signature webhook diverifikasi dengan HMAC-SHA256 memakai Webhook Secret di atas — wajib diisi supaya webhook diterima.</p>
                                     <p>• Cadangan: status juga dicek otomatis lewat API selama pembeli masih membuka halaman bayar.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Card AutoGoPay QRIS Gateway (pg.autogopay.site) */}
+                        <div className={`p-5 rounded-2xl bg-[#060a1c] border transition-all space-y-4 ${settings.payment_gateway_provider === 'autogopay_pg'
+                                ? 'border-blue-500/60 ring-1 ring-blue-500/30 shadow-lg shadow-blue-950/40'
+                                : 'border-[#1a2a5a] opacity-75'
+                            }`}>
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                                        <CreditCard className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <h3 className="text-sm font-bold text-white">AutoGoPay QRIS Gateway (PG)</h3>
+                                            {settings.payment_gateway_provider === 'autogopay_pg' && (
+                                                <span className="text-[10px] bg-blue-500/20 text-blue-300 border border-blue-500/40 px-2 py-0.5 rounded font-mono font-bold">
+                                                    SEDANG AKTIF
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-gray-400">pg.autogopay.site • QRIS nominal tetap • Webhook HMAC + cek status otomatis</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                                        API Key AutoGoPay PG (qg_live_… / qg_test_…)
+                                    </label>
+                                    <div className="relative">
+                                        <input
+                                            type={showKeyAutogopayPg ? 'text' : 'password'}
+                                            value={settings.autogopaypg_api_key || ''}
+                                            onChange={(e) => setSettings({ ...settings, autogopaypg_api_key: e.target.value })}
+                                            placeholder="qg_live_xxxxxxxxxxxxxxxx"
+                                            className="w-full bg-black/50 border border-blue-900/40 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-blue-500 pr-10"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowKeyAutogopayPg(!showKeyAutogopayPg)}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+                                        >
+                                            {showKeyAutogopayPg ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                        </button>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                                        Webhook Secret AutoGoPay PG (whsec_…)
+                                    </label>
+                                    <div className="relative">
+                                        <input
+                                            type={showSecretAutogopayPg ? 'text' : 'password'}
+                                            value={settings.autogopaypg_webhook_secret || ''}
+                                            onChange={(e) => setSettings({ ...settings, autogopaypg_webhook_secret: e.target.value })}
+                                            placeholder="Webhook secret dari dashboard pg.autogopay.site"
+                                            className="w-full bg-black/50 border border-blue-900/40 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-blue-500 pr-10"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowSecretAutogopayPg(!showSecretAutogopayPg)}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+                                        >
+                                            {showSecretAutogopayPg ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="md:col-span-2">
+                                    <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+                                        Base URL API AutoGoPay PG
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={settings.autogopaypg_base_url || 'https://api-pg.autogopay.site'}
+                                        onChange={(e) => setSettings({ ...settings, autogopaypg_base_url: e.target.value })}
+                                        placeholder="https://api-pg.autogopay.site"
+                                        className="w-full bg-black/50 border border-blue-900/40 rounded-xl px-4 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-blue-500"
+                                    />
+                                </div>
+                            </div>
+
+                            {(settings.autogopaypg_api_key || '').startsWith('qg_test_') && (
+                                <div className="text-[11px] p-2.5 rounded-lg border bg-yellow-500/10 text-yellow-300 border-yellow-500/30">
+                                    Key SANDBOX (qg_test_) terdeteksi: QR hanya dummy dan pembayaran bisa disimulasikan oleh siapa pun yang punya link. Ganti ke key qg_live_ sebelum dibuka ke pembeli.
+                                </div>
+                            )}
+
+                            <div className="space-y-2">
+                                <button
+                                    type="button"
+                                    disabled={autogopayPgTest.loading}
+                                    onClick={async () => {
+                                        setAutogopayPgTest({ loading: true });
+                                        try {
+                                            const res = await fetch('/api/admin/settings/autogopay-pg-test', {
+                                                method: 'POST',
+                                                headers: authHeaders(),
+                                                body: JSON.stringify({
+                                                    // nilai bertopeng (••••xxxx) bukan key asli — kirim kosong
+                                                    // supaya server memakai key yang sudah tersimpan
+                                                    apiKey: (settings.autogopaypg_api_key || '').startsWith('••••') ? '' : (settings.autogopaypg_api_key || ''),
+                                                    baseUrl: settings.autogopaypg_base_url || '',
+                                                }),
+                                            });
+                                            const data = await res.json();
+                                            setAutogopayPgTest({ loading: false, ok: !!data.success, message: data.message });
+                                        } catch (e: any) {
+                                            setAutogopayPgTest({ loading: false, ok: false, message: e.message || 'Test koneksi gagal' });
+                                        }
+                                    }}
+                                    className="w-full py-2 rounded-xl text-xs font-bold text-gray-300 border border-blue-900/50 bg-black/30 hover:bg-blue-900/20 transition-all disabled:opacity-60"
+                                >
+                                    {autogopayPgTest.loading ? 'Menguji koneksi...' : 'Test Koneksi AutoGoPay PG'}
+                                </button>
+                                {autogopayPgTest.message && (
+                                    <div className={`text-[11px] p-2.5 rounded-lg border ${autogopayPgTest.ok ? 'bg-green-500/10 text-green-300 border-green-500/30' : 'bg-red-500/10 text-red-300 border-red-500/30'}`}>
+                                        {autogopayPgTest.ok ? '✓ ' : '✗ '}{autogopayPgTest.message}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Webhook Info for AutoGoPay PG */}
+                            <div className="p-4 rounded-xl bg-blue-950/40 border border-blue-900/50 text-xs text-blue-200/80 space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <p className="font-semibold text-gray-200">Callback URL untuk didaftarkan di dashboard pg.autogopay.site:</p>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            navigator.clipboard.writeText(`${window.location.origin}/api/webhook/autogopay-pg`);
+                                            showToast('success', 'Callback URL AutoGoPay PG berhasil disalin!');
+                                        }}
+                                        className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2.5 py-1 rounded font-bold transition-all flex items-center gap-1"
+                                    >
+                                        <Copy className="w-3 h-3" />
+                                        <span>Salin URL</span>
+                                    </button>
+                                </div>
+                                <code className="text-blue-300 font-mono text-[11px] block bg-black/50 p-2.5 rounded-lg select-all border border-blue-900/40">
+                                    {typeof window !== 'undefined' ? window.location.origin : ''}/api/webhook/autogopay-pg
+                                </code>
+                                <div className="text-[10px] text-gray-400 space-y-1">
+                                    <p>• Pakai domain final (https, tanpa redirect, mis. tanpa www → non-www) — redirect 3xx dianggap gagal oleh gateway.</p>
+                                    <p>• Signature (header X-Signature) diverifikasi HMAC-SHA256 dari body mentah dengan Webhook Secret di atas — wajib diisi.</p>
+                                    <p>• Key live dan key sandbox punya Callback URL + secret masing-masing; jangan dicampur.</p>
+                                    <p>• Cadangan: status juga dicek otomatis lewat API selama pembeli membuka halaman bayar.</p>
                                 </div>
                             </div>
                         </div>

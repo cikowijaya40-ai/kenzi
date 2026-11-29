@@ -44,10 +44,14 @@ export interface SiteSettings {
     wa_channel_sub?: string;
     qris_image?: string;
     footer_text?: string;
-    payment_gateway_provider?: 'wijayapay' | 'autogopay';
+    payment_gateway_provider?: 'wijayapay' | 'autogopay' | 'autogopay_pg';
     autogopay_api_key?: string;
     autogopay_webhook_secret?: string;
     autogopay_base_url?: string;
+    /* AutoGoPay QRIS Gateway (pg.autogopay.site) */
+    autogopaypg_api_key?: string;
+    autogopaypg_webhook_secret?: string;
+    autogopaypg_base_url?: string;
     wijayapay_proxy_host?: string;
     wijayapay_proxy_port?: number;
     wijayapay_proxy_user?: string;
@@ -95,6 +99,9 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     autogopay_api_key: process.env.AUTOGOPAY_API_KEY || '',
     autogopay_webhook_secret: process.env.AUTOGOPAY_WEBHOOK_SECRET || '',
     autogopay_base_url: process.env.AUTOGOPAY_BASE_URL || 'https://autogopay.net',
+    autogopaypg_api_key: process.env.AUTOGOPAY_PG_API_KEY || '',
+    autogopaypg_webhook_secret: process.env.AUTOGOPAY_PG_WEBHOOK_SECRET || '',
+    autogopaypg_base_url: process.env.AUTOGOPAY_PG_BASE_URL || 'https://api-pg.autogopay.site',
     wijayapay_merchant_code: '',
     wijayapay_api_key: '',
     wijayapay_base_url: 'https://gateway.wijayapay.com',
@@ -135,6 +142,8 @@ export const SECRET_KEYS = [
     'smtp_pass',
     'autogopay_api_key',
     'autogopay_webhook_secret',
+    'autogopaypg_api_key',
+    'autogopaypg_webhook_secret',
 ] as const;
 
 /** Field yang tidak boleh lagi disimpan di site_settings (sudah pindah ke tabel admin_users / env). */

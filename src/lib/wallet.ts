@@ -7,6 +7,7 @@ import type { AppUser, LedgerEntry, Order, PaymentMethod, Topup } from './types'
 import { getSiteSettings } from './settings';
 import { checkPaymentStatus, createPaymentTransaction as createWijayapayTransaction, getPaymentChannels as getWijayapayChannels } from './wijayapay';
 import { checkAutogopayStatus, createAutogopayTransaction, getAutogopayPaymentChannels } from './autogopay';
+import { checkAutogopayPgStatus, createAutogopayPgTransaction, getAutogopayPgPaymentChannels } from './autogopaypg';
 import { memo } from './cache';
 
 export const TOPUP_MIN = Number(process.env.TOPUP_MIN || 10000);
@@ -206,7 +207,7 @@ export async function deliverLicense(order: Order): Promise<{ success: true; ord
 
 export { randomUUID };
 
-export type GatewayName = 'wijayapay' | 'autogopay';
+export type GatewayName = 'wijayapay' | 'autogopay' | 'autogopay_pg';
 
 export interface ChargeResult {
     success: boolean;
@@ -220,6 +221,7 @@ export interface ChargeResult {
 
 export async function getGatewayName(): Promise<GatewayName> {
     const s = await getSiteSettings();
+    if (s.payment_gateway_provider === 'autogopay_pg') return 'autogopay_pg';
     return s.payment_gateway_provider === 'autogopay' ? 'autogopay' : 'wijayapay'; // nilai lama (genspay) otomatis jadi autogopay
 }
 
@@ -227,7 +229,7 @@ export async function getGatewayName(): Promise<GatewayName> {
 export async function listChannels(): Promise<PaymentMethod[]> {
     const gw = await getGatewayName();
     return memo(`channels:${gw}`, 5 * 60_000, async () => {
-        const list = gw === 'wijayapay' ? await getWijayapayChannels() : getAutogopayPaymentChannels();
+        const list = gw === 'wijayapay' ? await getWijayapayChannels() : gw === 'autogopay_pg' ? getAutogopayPgPaymentChannels() : getAutogopayPaymentChannels();
         return (list || []).filter((m) => m.is_active !== false);
     });
 }
@@ -247,6 +249,24 @@ export async function createCharge(opts: { invoiceNo: string; refId: string; amo
     if (!method) return { success: false, message: 'Metode pembayaran tidak tersedia.' };
 
     const base = opts.amount;
+
+    if (gw === 'autogopay_pg') {
+        const res = await createAutogopayPgTransaction({ merchant_ref: opts.invoiceNo, amount: base });
+        if (!res.success) return { success: false, message: res.message || 'Gagal membuat pembayaran.' };
+        const d = res.data;
+        // Fee gateway dipotong dari saldo merchant, pembeli membayar sesuai nominal (total = base)
+        const total = Number(d.total_payment) || base;
+        return {
+            success: true, gateway: gw, method, total, fee: Math.max(0, total - base),
+            paymentData: {
+                ref_id: opts.refId, invoice_no: opts.invoiceNo, total_bayar: total,
+                qr_string: d.qr_string, qr_image: QR_IMG(d.qr_string), expired: d.expired_at,
+                gateway_tx_id: d.id, pay_url: d.pay_url, is_test: d.is_test,
+                tutorial_pembayaran: method.tutorial_pembayaran, payment_image: method.image_url,
+                payment_method: method.code, payment_name: method.name, gateway_provider: gw,
+            },
+        };
+    }
 
     if (gw === 'autogopay') {
         const res = await createAutogopayTransaction({ order_id: opts.invoiceNo, amount: base });
@@ -338,10 +358,14 @@ export async function creditPaidTopup(ref: string, paidAmount?: number | null): 
 export type GatewayVerdict = 'paid' | 'expired' | 'pending';
 
 /** Tanya status ke gateway (di-cache 15 detik per invoice agar polling tidak membanjiri gateway). */
-export async function gatewayVerdict(gw: unknown, invoiceNo: string, refId?: string): Promise<GatewayVerdict> {
-    if (gw !== 'autogopay' && gw !== 'wijayapay') return 'pending';
+export async function gatewayVerdict(gw: unknown, invoiceNo: string, refId?: string, paymentData?: Record<string, any> | null): Promise<GatewayVerdict> {
+    if (gw !== 'autogopay' && gw !== 'wijayapay' && gw !== 'autogopay_pg') return 'pending';
     return memo(`gwchk:${invoiceNo}`, 15_000, async (): Promise<GatewayVerdict> => {
         try {
+            if (gw === 'autogopay_pg') {
+                const s = await checkAutogopayPgStatus({ merchantRef: invoiceNo, txId: paymentData?.gateway_tx_id });
+                return s?.status === 'paid' ? 'paid' : s?.status === 'expired' || s?.status === 'cancelled' ? 'expired' : 'pending';
+            }
             if (gw === 'autogopay') {
                 const s = await checkAutogopayStatus(invoiceNo);
                 return s?.status === 'paid' ? 'paid' : s?.status === 'expired' || s?.status === 'cancelled' ? 'expired' : 'pending';
@@ -359,7 +383,7 @@ export async function gatewayVerdict(gw: unknown, invoiceNo: string, refId?: str
 export async function reconcileWithGateway(t: Topup): Promise<Topup['status']> {
     if (t.status !== 'PENDING') return t.status;
     const gw = t.gateway || t.payment_data?.gateway_provider;
-    const verdict = await gatewayVerdict(gw, t.invoice_no, t.payment_data?.ref_id);
+    const verdict = await gatewayVerdict(gw, t.invoice_no, t.payment_data?.ref_id, t.payment_data);
 
     if (verdict === 'paid') {
         const out = await creditPaidTopup(t.invoice_no);
